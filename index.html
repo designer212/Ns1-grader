@@ -1,0 +1,1730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NS1 grader — Primary School Grading PWA</title>
+
+  <!-- PWA & Mobile Web App Meta Tags -->
+  <meta name="theme-color" content="#0f766e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="NS1 grader" />
+  <meta name="description" content="Offline-first grading and ranking PWA for Malawian primary school teachers." />
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            }
+          }
+        }
+      };
+    }
+  </script>
+
+  <!-- Client-Side Export Libraries (wrapped with safety checks in JS) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+
+  <style>
+    :root {
+      --accent: #0f766e;
+      --accent-hover: #115e59;
+      --accent-soft: #f0fdfa;
+      --accent-border: #99f6e4;
+      --accent-text: #134e4a;
+      --bg-page: #f8fafc;
+      --bg-card: #ffffff;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --border-color: #e2e8f0;
+    }
+
+    html.dark {
+      --bg-page: #0f172a;
+      --bg-card: #1e293b;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border-color: #334155;
+      --accent-soft: rgba(15, 118, 110, 0.22);
+      --accent-border: rgba(45, 212, 191, 0.35);
+      --accent-text: #99f6e4;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      -webkit-tap-highlight-color: transparent;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .accent-bg { background-color: var(--accent) !important; color: #ffffff !important; }
+    .accent-bg:hover { filter: brightness(0.92); }
+    .accent-soft-bg { background-color: var(--accent-soft) !important; border-color: var(--accent-border) !important; color: var(--accent-text) !important; }
+    .accent-text { color: var(--accent) !important; }
+
+    /* Dark mode surface overrides */
+    html.dark .surface-card {
+      background-color: #1e293b !important;
+      border-color: #334155 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark .surface-subtle {
+      background-color: #0f172a !important;
+      border-color: #334155 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark header,
+    html.dark footer {
+      background-color: #1e293b !important;
+      border-color: #334155 !important;
+    }
+    html.dark input,
+    html.dark select {
+      background-color: #0f172a !important;
+      border-color: #334155 !important;
+      color: #f1f5f9 !important;
+    }
+    html.dark .text-slate-900 { color: #f1f5f9 !important; }
+    html.dark .text-slate-800 { color: #e2e8f0 !important; }
+    html.dark .text-slate-700 { color: #cbd5e1 !important; }
+    html.dark .text-slate-600 { color: #94a3b8 !important; }
+    html.dark .text-slate-500 { color: #94a3b8 !important; }
+    html.dark .border-slate-200 { border-color: #334155 !important; }
+    html.dark .border-slate-100 { border-color: #293548 !important; }
+    html.dark .bg-white { background-color: #1e293b !important; }
+    html.dark .bg-slate-50 { background-color: #0f172a !important; }
+    html.dark .bg-slate-100 { background-color: #334155 !important; }
+
+    /* Cleaner numeric inputs */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+
+    /* Glassmorphic slide-out menu drawer */
+    .glass-drawer {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      color: #f8fafc;
+    }
+
+    /* Smooth horizontal scroll for results table */
+    .table-scroll::-webkit-scrollbar { height: 6px; }
+    .table-scroll::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 9999px; }
+    .table-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+
+    /* Toast animation */
+    @keyframes slideUpFade {
+      from { opacity: 0; transform: translate(-50%, 16px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+    .toast-enter { animation: slideUpFade 0.25s ease-out forwards; }
+
+    /* Fixed bottom-right watermark */
+    #ns1Watermark {
+      position: fixed;
+      right: 14px;
+      bottom: 14px;
+      z-index: 25;
+      pointer-events: none;
+      user-select: none;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.08);
+      color: rgba(15, 23, 42, 0.5);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      backdrop-filter: blur(4px);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ==================== HEADER ==================== -->
+  <header class="sticky top-0 z-30 bg-white border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center gap-3">
+      <!-- Menu Button -->
+      <button
+        id="openMenuBtn"
+        type="button"
+        aria-label="Open menu"
+        class="inline-flex items-center gap-2 px-3.5 py-2 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs sm:text-sm font-semibold transition cursor-pointer shrink-0"
+      >
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        <span class="hidden sm:inline">Menu</span>
+      </button>
+
+      <!-- School Name + Active Standard Badge + Quick-Edit Chip -->
+      <div class="min-w-0 flex items-center gap-2.5 flex-wrap">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 id="headerSchoolName" class="text-base sm:text-xl font-extrabold tracking-tight text-slate-900 truncate">My School</h1>
+            <span id="headerStdBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold accent-soft-bg border shrink-0">Standard 8</span>
+            <span id="headerProBadge" class="hidden inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300 shrink-0">PRO</span>
+          </div>
+          <p id="headerSubtitle" class="text-[11px] sm:text-xs text-slate-500 truncate mt-0.5">Term 1 • 2026 • Offline Ready</p>
+        </div>
+        <button
+          id="quickEditSchoolBtn"
+          type="button"
+          title="Edit School Name & Profile"
+          class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-bold text-slate-700 transition cursor-pointer shrink-0"
+        >
+          <svg class="w-3.5 h-3.5 accent-text" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
+          </svg>
+          <span>Edit School</span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- ==================== SLIDE-OUT GLASSMORPHIC MENU DRAWER ==================== -->
+  <div id="menuBackdrop" class="hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs"></div>
+  <aside id="menuDrawer" class="fixed top-0 left-0 z-50 h-full w-[88vw] max-w-sm glass-drawer border-r border-white/15 shadow-2xl transform -translate-x-full transition-transform duration-300 flex flex-col">
+    <!-- Drawer Header -->
+    <div class="p-4 border-b border-white/15 flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <h2 id="drawerSchoolName" class="text-base font-extrabold text-white truncate">My School</h2>
+        <p id="drawerTeacherLabel" class="text-xs text-slate-300 truncate">Menu &amp; Settings</p>
+      </div>
+      <button id="closeMenuBtn" type="button" aria-label="Close menu" class="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer shrink-0">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Drawer Scrollable Body -->
+    <div class="flex-1 overflow-y-auto p-4 space-y-5">
+      <!-- K500 Pro Pass Card -->
+      <div class="rounded-2xl border border-amber-400/50 bg-amber-500/15 p-3.5 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">K500 Single-Document Pro</span>
+          <span id="drawerProStatus" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/15 text-amber-200 border border-amber-300/40">Free</span>
+        </div>
+        <p class="text-[11px] text-amber-100/90 leading-relaxed">
+          Watermark removal, custom colours, Excel and Word export are not available yet (beta mode).
+        </p>
+        <button id="menuUnlockProBtn" type="button" class="w-full py-2.5 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shadow transition cursor-pointer">
+          Coming Soon (Beta)
+        </button>
+      </div>
+
+      <!-- Navigation Pages -->
+      <div class="space-y-1">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 pb-1">Pages</p>
+        <button id="menuHomeBtn" type="button" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 text-sm font-semibold text-white transition cursor-pointer text-left">
+          <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6"/></svg>
+          Enter Grades (Home)
+        </button>
+        <button id="menuStudentsBtn" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/10 text-sm font-semibold text-white transition cursor-pointer text-left">
+          <span class="flex items-center gap-3">
+            <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m9-4a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
+            View / Edit Students
+          </span>
+          <span id="drawerStudentCount" class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white/15 text-teal-200">0</span>
+        </button>
+        <button id="menuProfileBtn" type="button" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 text-sm font-semibold text-white transition cursor-pointer text-left">
+          <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          Profile &amp; School Settings
+        </button>
+      </div>
+
+      <!-- Export Options -->
+      <div class="space-y-1">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 pb-1">Export Results</p>
+        <button id="menuExportPdfBtn" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/10 text-sm font-semibold text-white transition cursor-pointer">
+          <span class="flex items-center gap-3">
+            <svg class="w-4 h-4 text-rose-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+            Export PDF (.pdf)
+          </span>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Free</span>
+        </button>
+        <button id="menuExportExcelBtn" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/10 text-sm font-semibold text-white transition cursor-pointer">
+          <span class="flex items-center gap-3">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3M4 6h16M4 10h16M4 14h4m-4 4h16"/></svg>
+            Export Excel (.xlsx)
+          </span>
+          <span id="excelProTag" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">Soon</span>
+        </button>
+        <button id="menuExportWordBtn" type="button" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-white/10 text-sm font-semibold text-white transition cursor-pointer">
+          <span class="flex items-center gap-3">
+            <svg class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            Export Word (.doc)
+          </span>
+          <span id="wordProTag" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-400/40">Soon</span>
+        </button>
+      </div>
+
+      <!-- App & Help -->
+      <div class="space-y-1">
+        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 pb-1">App &amp; Info</p>
+        <button id="installBtn" type="button" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 text-sm font-semibold text-white transition cursor-pointer text-left">
+          <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+          Install as App (PWA)
+        </button>
+        <button id="menuTutorialBtn" type="button" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 text-sm font-semibold text-white transition cursor-pointer text-left">
+          <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+          Tutorial Walkthrough
+        </button>
+        <button id="menuPrivacyBtn" type="button" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 text-sm font-semibold text-white transition cursor-pointer text-left">
+          <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          Privacy Policy
+        </button>
+      </div>
+    </div>
+
+    <!-- Drawer Footer: Nyasatech1 Contact Pill Buttons (transparent with white outline) -->
+    <div class="p-4 border-t border-white/15 space-y-2.5">
+      <p class="text-[11px] font-bold text-slate-300 text-center">Contact / Built by Nyasatech1</p>
+      <div class="flex flex-wrap justify-center gap-2">
+        <a
+          href="mailto:nyasatech1@gmail.com"
+          class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-transparent border border-white text-white text-xs font-semibold hover:bg-white/15 transition"
+        >
+          Email
+        </a>
+        <a
+          href="https://wa.me/265881199024"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-transparent border border-white text-white text-xs font-semibold hover:bg-white/15 transition"
+        >
+          WhatsApp
+        </a>
+        <a
+          href="https://www.facebook.com/share/1FopF9fezW/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-transparent border border-white text-white text-xs font-semibold hover:bg-white/15 transition"
+        >
+          Facebook
+        </a>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== MAIN CONTENT ==================== -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 pb-20 space-y-6">
+
+    <!-- ========== VIEW 1: ENTER GRADES (DEFAULT LANDING VIEW) + RANKED RESULTS BELOW ========== -->
+    <section id="viewEnter" class="space-y-6">
+      <!-- Entry Form Card -->
+      <div class="max-w-2xl mx-auto bg-white surface-card rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <!-- Card Header with Standard Selector -->
+        <div class="px-5 py-4 bg-slate-50 surface-subtle border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 id="formHeading" class="text-base sm:text-lg font-extrabold text-slate-900">Enter Student Grades</h2>
+            <p class="text-xs text-slate-500 mt-0.5">All 6 subjects in alphabetical order (0–100).</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="classSelect" class="text-xs font-semibold text-slate-500">Standard:</label>
+            <select id="classSelect" aria-label="Select Standard" class="px-3 py-1.5 rounded-full border border-slate-300 bg-white text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-600 cursor-pointer">
+              <option value="Standard 1">Standard 1</option>
+              <option value="Standard 2">Standard 2</option>
+              <option value="Standard 3">Standard 3</option>
+              <option value="Standard 4">Standard 4</option>
+              <option value="Standard 5">Standard 5</option>
+              <option value="Standard 6">Standard 6</option>
+              <option value="Standard 7">Standard 7</option>
+              <option value="Standard 8" selected>Standard 8</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Form -->
+        <form id="gradeForm" class="p-5 space-y-5" novalidate>
+          <input type="hidden" id="editingStudentId" value="" />
+
+          <!-- Side-by-side First Name & Surname -->
+          <div class="grid grid-cols-2 gap-3 sm:gap-4">
+            <div>
+              <label for="firstName" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                First Name <span class="text-rose-500">*</span>
+              </label>
+              <input
+                id="firstName"
+                type="text"
+                required
+                placeholder="e.g. Chifundo"
+                autocomplete="off"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+            <div>
+              <label for="surname" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
+                Surname <span class="text-rose-500">*</span>
+              </label>
+              <input
+                id="surname"
+                type="text"
+                required
+                placeholder="e.g. Banda"
+                autocomplete="off"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600"
+              />
+            </div>
+          </div>
+
+          <!-- 6 Alphabetical Subjects with Inline Numeric Mark Inputs -->
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Subject (A–Z)</span>
+              <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Mark (0–100)</span>
+            </div>
+            <div id="subjectsContainer" class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden bg-white surface-card">
+              <!-- Rendered dynamically on DOMContentLoaded -->
+            </div>
+          </div>
+
+          <!-- Live Total Score Preview (/600) -->
+          <div class="rounded-xl accent-soft-bg border p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p class="text-[11px] font-bold uppercase tracking-wider">Live Score Preview</p>
+              <p id="previewTieBreakerLabel" class="text-xs opacity-90 mt-0.5">
+                Tie-breaker (Eng + Maths + Sci): <strong id="previewTieBreaker">0</strong> / 300
+              </p>
+            </div>
+            <div class="flex items-center gap-5">
+              <div class="text-right">
+                <p class="text-[11px] font-bold uppercase tracking-wider">Total</p>
+                <p class="text-xl font-extrabold"><span id="previewTotal">0</span><span class="text-xs font-semibold opacity-80">/600</span></p>
+              </div>
+              <div class="text-right">
+                <p class="text-[11px] font-bold uppercase tracking-wider">Average</p>
+                <p class="text-xl font-extrabold"><span id="previewAverage">0.0</span><span class="text-xs font-semibold opacity-80">%</span></p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <button
+              id="saveStudentBtn"
+              type="submit"
+              class="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-full accent-bg text-sm font-bold shadow-sm transition cursor-pointer"
+            >
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+              </svg>
+              <span id="saveBtnText">Save Student</span>
+            </button>
+            <button
+              id="clearFormBtn"
+              type="button"
+              class="px-5 py-3.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition cursor-pointer"
+            >
+              Clear Form
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Ranked Results Table Section (Right below the form) -->
+      <div class="space-y-4">
+        <!-- Quick Summary Stats -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <div class="bg-white surface-card rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Students</p>
+            <p id="statTotalStudents" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">0</p>
+          </div>
+          <div class="bg-white surface-card rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Class Average</p>
+            <p id="statClassAvg" class="text-2xl sm:text-3xl font-extrabold accent-text mt-1">0.0%</p>
+          </div>
+          <div class="bg-white surface-card rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Highest Score</p>
+            <p id="statHighest" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+          </div>
+          <div class="bg-white surface-card rounded-2xl border border-slate-200 p-4 shadow-sm">
+            <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">Lowest Score</p>
+            <p id="statLowest" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1">0</p>
+          </div>
+        </div>
+
+        <!-- Ranked Table Card -->
+        <div class="bg-white surface-card rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 class="text-base font-extrabold text-slate-900">Ranked Results — <span id="resultsClassLabel">Standard 8</span></h3>
+              <p id="tieBreakerNote" class="text-xs text-slate-500 mt-0.5">Sorted highest to lowest. Equal totals broken by English + Mathematics + Primary Science.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="relative flex-1 sm:w-56">
+                <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+                </svg>
+                <input id="searchInput" type="text" placeholder="Search student..." class="w-full pl-9 pr-3 py-1.5 rounded-full border border-slate-300 bg-slate-50 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+              </div>
+              <button id="clearAllBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer">
+                Clear Class
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto table-scroll">
+            <table class="w-full text-left border-collapse min-w-[740px]">
+              <thead id="resultsTableHead"></thead>
+              <tbody id="resultsTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+            </table>
+          </div>
+
+          <div id="emptyState" class="hidden py-10 px-4 text-center">
+            <p class="text-sm font-semibold text-slate-700">No students recorded yet for this Standard</p>
+            <p class="text-xs text-slate-500 mt-1">Fill in the form above and click <strong>Save Student</strong> to start ranking.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== VIEW 2: DEDICATED VIEW / EDIT STUDENTS PAGE ========== -->
+    <section id="viewStudents" class="hidden max-w-4xl mx-auto space-y-4">
+      <div class="bg-white surface-card rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">View &amp; Edit Students</h2>
+          <p class="text-xs text-slate-500 mt-0.5">All entered students for <strong id="studentsPageClassLabel">Standard 8</strong>.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1 sm:w-64">
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+            </svg>
+            <input id="studentsSearchInput" type="text" placeholder="Filter by student name..." class="w-full pl-9 pr-3 py-2 rounded-full border border-slate-300 bg-slate-50 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600" />
+          </div>
+          <button id="backToEntryFromStudentsBtn" type="button" class="px-4 py-2 rounded-full accent-bg text-xs font-bold cursor-pointer shrink-0">+ Add New</button>
+        </div>
+      </div>
+
+      <div id="studentsCardsGrid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+
+      <div id="studentsEmptyState" class="hidden bg-white surface-card rounded-2xl border border-slate-200 py-12 px-4 text-center">
+        <p class="text-sm font-semibold text-slate-700">No students entered yet for this Standard</p>
+        <p class="text-xs text-slate-500 mt-1">Click <strong>+ Add New</strong> above to enter student grades.</p>
+      </div>
+    </section>
+
+    <!-- ========== VIEW 3: PROFILE & SCHOOL SETTINGS PAGE ========== -->
+    <section id="viewProfile" class="hidden max-w-2xl mx-auto space-y-4">
+      <div class="bg-white surface-card rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-5 py-4 bg-slate-50 surface-subtle border-b border-slate-200 flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-lg font-extrabold text-slate-900">School Profile &amp; Settings</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Edit your school name, zone/district, teacher details, theme, and document colors.</p>
+          </div>
+          <button id="backToEntryFromProfileBtn" type="button" class="px-3.5 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">Done</button>
+        </div>
+
+        <div class="p-5 space-y-6">
+          <!-- Prominent School Name Editor -->
+          <div class="p-4 rounded-2xl border accent-soft-bg space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <label for="profileSchoolName" class="text-xs font-extrabold uppercase tracking-wider">School Name (Shown on Header &amp; Exports)</label>
+              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/80 text-slate-700 border border-slate-200">Required</span>
+            </div>
+            <input
+              id="profileSchoolName"
+              type="text"
+              placeholder="e.g. Lilongwe Demo Primary School"
+              class="w-full px-4 py-3 rounded-xl border border-slate-300 bg-white text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600"
+            />
+          </div>
+
+          <!-- Live Document & Header Preview -->
+          <div class="rounded-2xl border border-slate-200 bg-slate-50 surface-subtle p-4 space-y-2">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Live Header &amp; Export Preview</p>
+            <div class="rounded-xl p-3.5 accent-bg flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <p id="previewDocSchoolName" class="text-sm sm:text-base font-extrabold truncate">My School</p>
+                <p id="previewDocMeta" class="text-[11px] opacity-90 truncate">Standard 8 • Term 1 • 2026</p>
+              </div>
+              <span class="px-2.5 py-1 rounded-full bg-white/20 text-[10px] font-bold shrink-0">Report Card</span>
+            </div>
+          </div>
+
+          <!-- School & Teacher Inputs -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="profileDistrictZone" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">District / Zone</label>
+              <input id="profileDistrictZone" type="text" placeholder="e.g. Lilongwe Urban • Area 25 Zone" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-600" />
+            </div>
+            <div>
+              <label for="profileTeacherName" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Headteacher / Class Teacher</label>
+              <input id="profileTeacherName" type="text" placeholder="e.g. Mr. Banda" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-600" />
+            </div>
+            <div>
+              <label for="profileTermSelect" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Term / Session</label>
+              <select id="profileTermSelect" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-600">
+                <option value="Term 1">Term 1</option>
+                <option value="Term 2">Term 2</option>
+                <option value="Term 3">Term 3</option>
+              </select>
+            </div>
+            <div>
+              <label for="profileYearInput" class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Academic Year</label>
+              <input id="profileYearInput" type="number" min="2020" max="2045" value="2026" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-teal-600" />
+            </div>
+          </div>
+
+          <!-- Explicit Save Profile Button -->
+          <div class="flex items-center justify-end gap-2">
+            <button id="saveProfileBtn" type="button" class="px-5 py-2.5 rounded-full accent-bg text-xs sm:text-sm font-bold shadow-sm transition cursor-pointer">
+              Save School Profile
+            </button>
+          </div>
+
+          <!-- Light / Dark Theme Toggle Switch -->
+          <div class="flex items-center justify-between p-4 rounded-xl border border-slate-200 bg-slate-50 surface-subtle">
+            <div>
+              <p class="text-sm font-bold text-slate-900">Dark Theme</p>
+              <p class="text-xs text-slate-500">Toggle between Light and Dark mode</p>
+            </div>
+            <button id="themeToggleBtn" type="button" role="switch" aria-checked="false" class="w-12 h-7 rounded-full bg-slate-300 p-1 transition flex items-center cursor-pointer">
+              <span id="themeToggleKnob" class="w-5 h-5 rounded-full bg-white shadow transform transition-transform translate-x-0"></span>
+            </button>
+          </div>
+
+          <!-- 4 Free Document Color Palettes -->
+          <div class="space-y-2.5">
+            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider">Document Color Palettes (Free)</label>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <button type="button" data-palette="#0f766e" class="palette-btn flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 hover:border-slate-400 transition cursor-pointer">
+                <span class="w-5 h-5 rounded-full shrink-0" style="background:#0f766e"></span>
+                <span class="text-xs font-semibold">Emerald</span>
+              </button>
+              <button type="button" data-palette="#4338ca" class="palette-btn flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 hover:border-slate-400 transition cursor-pointer">
+                <span class="w-5 h-5 rounded-full shrink-0" style="background:#4338ca"></span>
+                <span class="text-xs font-semibold">Indigo</span>
+              </button>
+              <button type="button" data-palette="#d97706" class="palette-btn flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 hover:border-slate-400 transition cursor-pointer">
+                <span class="w-5 h-5 rounded-full shrink-0" style="background:#d97706"></span>
+                <span class="text-xs font-semibold">Sunset</span>
+              </button>
+              <button type="button" data-palette="#334155" class="palette-btn flex items-center gap-2 px-3 py-2.5 rounded-xl border border-slate-200 hover:border-slate-400 transition cursor-pointer">
+                <span class="w-5 h-5 rounded-full shrink-0" style="background:#334155"></span>
+                <span class="text-xs font-semibold">Slate</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Custom Color Generator (Locked behind K500 Pro Pass) -->
+          <div class="p-4 rounded-xl border border-amber-300 bg-amber-50/80 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <p class="text-sm font-bold text-amber-950">Custom Color Generator</p>
+                <p class="text-xs text-amber-800">Generate any custom document accent color</p>
+              </div>
+              <span id="customColorProBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-200 text-amber-900">Soon</span>
+            </div>
+            <div class="flex items-center gap-3">
+              <input id="customColorPicker" type="color" value="#0f766e" class="w-12 h-10 rounded-lg border border-amber-300 cursor-pointer" />
+              <button id="applyCustomColorBtn" type="button" class="px-4 py-2 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition cursor-pointer">
+                Apply Custom Color
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== FIXED BOTTOM-RIGHT WATERMARK ==================== -->
+  <div id="ns1Watermark">NS1 grader</div>
+
+  <!-- ==================== FOOTER ==================== -->
+  <footer class="py-4 text-center text-xs text-slate-400 border-t border-slate-200 bg-white mt-auto">
+    All student records stay locally on your device • Built by Nyasatech1
+  </footer>
+
+  <!-- ==================== CONFIRM / INFO MODAL ==================== -->
+  <div id="modalOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white surface-card rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-start gap-3">
+        <div id="modalIconWrap" class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z"/>
+          </svg>
+        </div>
+        <div>
+          <h3 id="modalTitle" class="text-base font-bold text-slate-900">Confirm Action</h3>
+          <p id="modalMessage" class="text-xs sm:text-sm text-slate-600 mt-1">Are you sure?</p>
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
+        <button id="modalCancelBtn" type="button" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold cursor-pointer">Cancel</button>
+        <button id="modalConfirmBtn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold cursor-pointer">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== K500 PRO PASS MODAL ==================== -->
+  <div id="proModalOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white surface-card rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">K500 Pro Features</h3>
+        <button id="closeProModalBtn" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer">✕</button>
+      </div>
+      <p class="text-xs text-slate-600 leading-relaxed">
+        These features are coming later for a single <strong>K500</strong> payment:
+      </p>
+      <ul class="text-xs text-slate-700 space-y-1.5 list-disc pl-5">
+        <li>Remove the <strong>NS1 grader</strong> bottom-right watermark</li>
+        <li>Unlock the <strong>Custom Color Generator</strong></li>
+        <li>Export as <strong>Excel (.xlsx)</strong> &amp; <strong>Word (.doc)</strong></li>
+      </ul>
+      <div class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-900 font-semibold text-center">
+        Feature not available yet (beta mode).
+      </div>
+      <button id="confirmProPaymentBtn" type="button" disabled class="w-full py-2.5 rounded-full bg-slate-300 text-slate-600 text-sm font-bold cursor-not-allowed">
+        Payment not available yet
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== PRIVACY POLICY MODAL ==================== -->
+  <div id="privacyModalOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white surface-card rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-5 space-y-3">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-slate-900">Privacy Policy</h3>
+        <button id="closePrivacyModalBtn" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer">✕</button>
+      </div>
+      <div class="text-xs text-slate-600 space-y-2 leading-relaxed">
+        <p><strong>1. 100% Local On-Phone Storage:</strong> All student names, marks, rankings, school names, and settings are stored strictly on your phone or computer using browser <code>localStorage</code>. No student records are ever uploaded to an online server.</p>
+        <p><strong>2. Offline-First Grading:</strong> Enter marks, rank students, and export free PDFs completely offline.</p>
+        <p><strong>3. Paid Features:</strong> Not available yet (beta mode). No payments are taken.</p>
+        <p><strong>4. Contact:</strong> Nyasatech1 — <strong>nyasatech1@gmail.com</strong> | WhatsApp <strong>+265881199024</strong> | <a href="https://www.facebook.com/share/1FopF9fezW/" target="_blank" rel="noopener noreferrer" class="underline">Facebook</a>.</p>
+      </div>
+      <button id="privacyOkBtn" type="button" class="w-full py-2 rounded-full accent-bg text-xs font-bold cursor-pointer">Understood</button>
+    </div>
+  </div>
+
+  <!-- ==================== TUTORIAL WALKTHROUGH MODAL ==================== -->
+  <div id="tutorialModalOverlay" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white surface-card rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <span id="tutorialStepBadge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold accent-soft-bg border">Step 1 of 5</span>
+        <button id="closeTutorialBtn" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 cursor-pointer">✕</button>
+      </div>
+      <div>
+        <h3 id="tutorialTitle" class="text-base font-extrabold text-slate-900">1. Choose Your Standard</h3>
+        <p id="tutorialBody" class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed">Select Standard 1–8. Subjects automatically switch between Lower Primary (Std 1–3) and Upper Primary (Std 4–8).</p>
+      </div>
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button id="tutorialPrevBtn" type="button" class="px-4 py-2 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">Back</button>
+        <button id="tutorialNextBtn" type="button" class="px-5 py-2 rounded-full accent-bg text-xs font-bold cursor-pointer">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION ==================== -->
+  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs sm:text-sm font-semibold shadow-lg max-w-[90vw] text-center">
+    <span id="toastText">Saved</span>
+  </div>
+
+  <!-- ==================== CLEAN, ERROR-FREE APPLICATION SCRIPT ==================== -->
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      'use strict';
+
+      // ---------- 1. Right-Click Disabler ----------
+      document.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        showToast("Nyasatech1 says, we don't do that here.");
+      });
+
+      // ---------- 2. PWA Manifest & Install Prompt ----------
+      let deferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+      });
+
+      try {
+        const appIconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f766e"/><path d="M256 96L72 188l184 92 184-92L256 96z" fill="#ffffff"/><path d="M142 238v96c0 34 51 62 114 62s114-28 114-62v-96l-114 57-114-57z" fill="#99f6e4"/><text x="256" y="458" font-family="Inter, Arial, sans-serif" font-size="68" font-weight="800" text-anchor="middle" fill="#ffffff">NS1</text></svg>`;
+        const iconDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(appIconSvg);
+        const manifestObj = {
+          name: 'NS1 grader',
+          short_name: 'NS1 grader',
+          description: 'Offline-first primary school grading & ranking app.',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#f8fafc',
+          theme_color: '#0f766e',
+          icons: [{ src: iconDataUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(manifestLink);
+      } catch (err) {
+        console.warn('Manifest skipped:', err);
+      }
+
+      // ---------- 3. Constants & Subject Structures ----------
+      const STORAGE_KEY_STUDENTS = 'ns1_grader_students_by_std_v3';
+      const STORAGE_KEY_META = 'ns1_grader_meta_v4';
+
+      const SUBJECTS_STD_4_TO_8 = [
+        { key: 'chichewa', label: 'Chichewa', short: 'Chich' },
+        { key: 'english', label: 'English', short: 'Eng', tieBreaker: true },
+        { key: 'expressiveArtsLifeSkills', label: 'Expressive Arts and Life Skills', short: 'EA & LS' },
+        { key: 'mathematics', label: 'Mathematics', short: 'Math', tieBreaker: true },
+        { key: 'primaryScience', label: 'Primary Science', short: 'Sci', subtitle: 'Agriculture + Primary Science', tieBreaker: true },
+        { key: 'socialStudiesBK', label: 'Social Studies and BK', short: 'SES & BK', subtitle: 'Social Studies + Bible Knowledge' }
+      ];
+
+      const SUBJECTS_STD_1_TO_3 = [
+        { key: 'bibleKnowledge', label: 'Bible Knowledge', short: 'BK' },
+        { key: 'chichewa', label: 'Chichewa', short: 'Chich' },
+        { key: 'english', label: 'English', short: 'Eng', tieBreaker: true },
+        { key: 'lifeSkills', label: 'Life Skills', short: 'LS' },
+        { key: 'mathematics', label: 'Mathematics', short: 'Math', tieBreaker: true },
+        { key: 'social', label: 'Social', short: 'Soc' }
+      ];
+
+      const TUTORIAL_STEPS = [
+        {
+          title: '1. Select Standard 1–8',
+          body: 'Use the Standard selector inside the grading card. Subjects automatically switch between Lower Primary (Std 1–3) and Upper Primary (Std 4–8), and records are saved separately per Standard.'
+        },
+        {
+          title: '2. Enter Names & Marks',
+          body: 'Type First Name and Surname side by side, then enter numeric marks (0–100) inline for all 6 alphabetical subjects. Watch the live Total (/600) and Average update immediately.'
+        },
+        {
+          title: '3. Automatic Ranking & Tie-Breaker',
+          body: 'Saved students appear below the form ranked highest to lowest. Equal totals are resolved by English + Mathematics + Primary Science (Std 4–8) or English + Mathematics (Std 1–3).'
+        },
+        {
+          title: '4. View / Edit Students & Profile',
+          body: 'Open the top-left Menu to visit View / Edit Students, customize your School Name, toggle Light/Dark theme, and pick from 4 free color palettes.'
+        },
+        {
+          title: '5. Exports',
+          body: 'Export free PDFs with the bottom-right watermark. Watermark removal, custom colours, Excel and Word are not available yet (beta mode).'
+        }
+      ];
+
+      // ---------- 4. Application State ----------
+      let studentsByStd = {};
+      let meta = {
+        className: 'Standard 8',
+        term: 'Term 1',
+        year: '2026',
+        schoolName: 'My School',
+        districtZone: '',
+        teacherName: '',
+        theme: 'light',
+        accentColor: '#0f766e',
+        seenTutorial: false
+      };
+      let proPassActive = false;
+      let customAccent = null; // paid colour, never saved
+      let tutorialStep = 0;
+      let modalConfirmCallback = null;
+      let toastTimer = null;
+
+      // ---------- 5. DOM References ----------
+      const el = (id) => document.getElementById(id);
+      const els = {
+        headerSchoolName: el('headerSchoolName'),
+        headerStdBadge: el('headerStdBadge'),
+        headerProBadge: el('headerProBadge'),
+        headerSubtitle: el('headerSubtitle'),
+        openMenuBtn: el('openMenuBtn'),
+        closeMenuBtn: el('closeMenuBtn'),
+        menuDrawer: el('menuDrawer'),
+        menuBackdrop: el('menuBackdrop'),
+        drawerSchoolName: el('drawerSchoolName'),
+        drawerTeacherLabel: el('drawerTeacherLabel'),
+        drawerProStatus: el('drawerProStatus'),
+        drawerStudentCount: el('drawerStudentCount'),
+        menuUnlockProBtn: el('menuUnlockProBtn'),
+        menuHomeBtn: el('menuHomeBtn'),
+        menuStudentsBtn: el('menuStudentsBtn'),
+        menuProfileBtn: el('menuProfileBtn'),
+        menuExportPdfBtn: el('menuExportPdfBtn'),
+        menuExportExcelBtn: el('menuExportExcelBtn'),
+        menuExportWordBtn: el('menuExportWordBtn'),
+        excelProTag: el('excelProTag'),
+        wordProTag: el('wordProTag'),
+        installBtn: el('installBtn'),
+        menuTutorialBtn: el('menuTutorialBtn'),
+        menuPrivacyBtn: el('menuPrivacyBtn'),
+        ns1Watermark: el('ns1Watermark'),
+        viewEnter: el('viewEnter'),
+        viewStudents: el('viewStudents'),
+        viewProfile: el('viewProfile'),
+        classSelect: el('classSelect'),
+        formHeading: el('formHeading'),
+        gradeForm: el('gradeForm'),
+        editingStudentId: el('editingStudentId'),
+        firstName: el('firstName'),
+        surname: el('surname'),
+        subjectsContainer: el('subjectsContainer'),
+        previewTotal: el('previewTotal'),
+        previewAverage: el('previewAverage'),
+        previewTieBreakerLabel: el('previewTieBreakerLabel'),
+        saveBtnText: el('saveBtnText'),
+        clearFormBtn: el('clearFormBtn'),
+        statTotalStudents: el('statTotalStudents'),
+        statClassAvg: el('statClassAvg'),
+        statHighest: el('statHighest'),
+        statLowest: el('statLowest'),
+        resultsClassLabel: el('resultsClassLabel'),
+        tieBreakerNote: el('tieBreakerNote'),
+        searchInput: el('searchInput'),
+        clearAllBtn: el('clearAllBtn'),
+        resultsTableHead: el('resultsTableHead'),
+        resultsTableBody: el('resultsTableBody'),
+        emptyState: el('emptyState'),
+        studentsPageClassLabel: el('studentsPageClassLabel'),
+        studentsSearchInput: el('studentsSearchInput'),
+        studentsCardsGrid: el('studentsCardsGrid'),
+        studentsEmptyState: el('studentsEmptyState'),
+        backToEntryFromStudentsBtn: el('backToEntryFromStudentsBtn'),
+        backToEntryFromProfileBtn: el('backToEntryFromProfileBtn'),
+        quickEditSchoolBtn: el('quickEditSchoolBtn'),
+        profileSchoolName: el('profileSchoolName'),
+        profileDistrictZone: el('profileDistrictZone'),
+        profileTeacherName: el('profileTeacherName'),
+        profileTermSelect: el('profileTermSelect'),
+        profileYearInput: el('profileYearInput'),
+        saveProfileBtn: el('saveProfileBtn'),
+        previewDocSchoolName: el('previewDocSchoolName'),
+        previewDocMeta: el('previewDocMeta'),
+        themeToggleBtn: el('themeToggleBtn'),
+        themeToggleKnob: el('themeToggleKnob'),
+        customColorPicker: el('customColorPicker'),
+        applyCustomColorBtn: el('applyCustomColorBtn'),
+        customColorProBadge: el('customColorProBadge'),
+        modalOverlay: el('modalOverlay'),
+        modalIconWrap: el('modalIconWrap'),
+        modalTitle: el('modalTitle'),
+        modalMessage: el('modalMessage'),
+        modalCancelBtn: el('modalCancelBtn'),
+        modalConfirmBtn: el('modalConfirmBtn'),
+        proModalOverlay: el('proModalOverlay'),
+        closeProModalBtn: el('closeProModalBtn'),
+        confirmProPaymentBtn: el('confirmProPaymentBtn'),
+        privacyModalOverlay: el('privacyModalOverlay'),
+        closePrivacyModalBtn: el('closePrivacyModalBtn'),
+        privacyOkBtn: el('privacyOkBtn'),
+        tutorialModalOverlay: el('tutorialModalOverlay'),
+        tutorialStepBadge: el('tutorialStepBadge'),
+        tutorialTitle: el('tutorialTitle'),
+        tutorialBody: el('tutorialBody'),
+        tutorialPrevBtn: el('tutorialPrevBtn'),
+        tutorialNextBtn: el('tutorialNextBtn'),
+        closeTutorialBtn: el('closeTutorialBtn'),
+        toast: el('toast'),
+        toastText: el('toastText')
+      };
+
+      // ---------- 6. Utility & Storage Helpers ----------
+      function isLowerPrimary() {
+        return ['Standard 1', 'Standard 2', 'Standard 3'].includes(meta.className);
+      }
+
+      function getActiveSubjects() {
+        return isLowerPrimary() ? SUBJECTS_STD_1_TO_3 : SUBJECTS_STD_4_TO_8;
+      }
+
+      function getTieBreakerLabel() {
+        return isLowerPrimary() ? 'English + Mathematics' : 'English + Mathematics + Primary Science';
+      }
+
+      function getTieBreakerShort() {
+        return isLowerPrimary() ? 'Eng + Maths' : 'Eng + Maths + Sci';
+      }
+
+      function getTieBreakerMax() {
+        return isLowerPrimary() ? 200 : 300;
+      }
+
+      function getCurrentStudents() {
+        if (!Array.isArray(studentsByStd[meta.className])) {
+          studentsByStd[meta.className] = [];
+        }
+        return studentsByStd[meta.className];
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function cryptoId() {
+        return 'st_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+      }
+
+      function showToast(message) {
+        els.toastText.textContent = message;
+        els.toast.classList.remove('hidden', 'toast-enter');
+        void els.toast.offsetWidth;
+        els.toast.classList.add('toast-enter');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => els.toast.classList.add('hidden'), 2800);
+      }
+
+      function loadData() {
+        try {
+          const savedStudents = localStorage.getItem(STORAGE_KEY_STUDENTS);
+          if (savedStudents) {
+            const parsed = JSON.parse(savedStudents);
+            if (parsed && typeof parsed === 'object') studentsByStd = parsed;
+          }
+          const savedMeta = localStorage.getItem(STORAGE_KEY_META);
+          if (savedMeta) {
+            const parsedMeta = JSON.parse(savedMeta);
+            if (parsedMeta && typeof parsedMeta === 'object') meta = { ...meta, ...parsedMeta };
+            if (meta.schoolName === 'NS1 Primary School') meta.schoolName = 'My School';
+          }
+        } catch (err) {
+          console.warn('localStorage load failed:', err);
+        }
+
+        els.classSelect.value = meta.className;
+        els.profileSchoolName.value = meta.schoolName;
+        els.profileDistrictZone.value = meta.districtZone || '';
+        els.profileTeacherName.value = meta.teacherName || '';
+        els.profileTermSelect.value = meta.term;
+        els.profileYearInput.value = meta.year;
+        els.customColorPicker.value = meta.accentColor || '#0f766e';
+        applyTheme();
+        const palettes = Array.from(document.querySelectorAll('.palette-btn'), (b) => b.dataset.palette);
+        if (!palettes.includes(meta.accentColor)) meta.accentColor = '#0f766e';
+        applyAccentColor(meta.accentColor, false);
+        syncUIState();
+      }
+
+      function saveStudents() {
+        try {
+          localStorage.setItem(STORAGE_KEY_STUDENTS, JSON.stringify(studentsByStd));
+        } catch (err) {
+          showToast('Storage error: could not save student.');
+        }
+      }
+
+      function saveMeta() {
+        try {
+          localStorage.setItem(STORAGE_KEY_META, JSON.stringify(meta));
+        } catch (err) {
+          console.warn('Could not save settings:', err);
+        }
+      }
+
+      function applyTheme() {
+        const isDark = meta.theme === 'dark';
+        document.documentElement.classList.toggle('dark', isDark);
+        els.themeToggleBtn.setAttribute('aria-checked', String(isDark));
+        els.themeToggleBtn.className = isDark
+          ? 'w-12 h-7 rounded-full accent-bg p-1 transition flex items-center cursor-pointer'
+          : 'w-12 h-7 rounded-full bg-slate-300 p-1 transition flex items-center cursor-pointer';
+        els.themeToggleKnob.style.transform = isDark ? 'translateX(20px)' : 'translateX(0px)';
+      }
+
+      function applyAccentColor(hex, shouldSave = true) {
+        if (!hex) return;
+        document.documentElement.style.setProperty('--accent', hex);
+        meta.accentColor = hex;
+        if (shouldSave) saveMeta();
+      }
+
+      function getDocColor() {
+        const paid = proPassActive && navigator.onLine && customAccent;
+        return paid || meta.accentColor || '#0f766e';
+      }
+
+      function syncUIState() {
+        const school = (meta.schoolName || '').trim() || 'My School';
+        const isPro = proPassActive && navigator.onLine;
+        const count = getCurrentStudents().length;
+
+        els.headerSchoolName.textContent = school;
+        els.drawerSchoolName.textContent = school;
+        els.drawerTeacherLabel.textContent = meta.teacherName ? `Teacher: ${meta.teacherName}` : 'Menu & Settings';
+        els.headerStdBadge.textContent = meta.className;
+        const zonePart = meta.districtZone ? ` • ${meta.districtZone}` : '';
+        els.headerSubtitle.textContent = `${meta.term} • ${meta.year}${zonePart} • ${navigator.onLine ? 'Online' : 'Offline Ready'}`;
+        if (els.previewDocSchoolName) els.previewDocSchoolName.textContent = school;
+        if (els.previewDocMeta) {
+          const teacherPart = meta.teacherName ? ` • ${meta.teacherName}` : '';
+          els.previewDocMeta.textContent = `${meta.className} • ${meta.term} • ${meta.year}${zonePart}${teacherPart}`;
+        }
+        els.resultsClassLabel.textContent = meta.className;
+        els.studentsPageClassLabel.textContent = meta.className;
+        els.drawerStudentCount.textContent = count;
+
+        // Pro state
+        els.headerProBadge.classList.toggle('hidden', !isPro);
+        els.ns1Watermark.classList.toggle('hidden', isPro);
+        els.drawerProStatus.textContent = isPro ? 'Active: 1 document' : 'Beta';
+        els.excelProTag.textContent = isPro ? 'Unlocked' : 'Soon';
+        els.wordProTag.textContent = isPro ? 'Unlocked' : 'Soon';
+        els.customColorProBadge.textContent = isPro ? 'Unlocked' : 'Soon';
+        document.documentElement.style.setProperty('--accent', getDocColor());
+      }
+
+      function openSchoolProfileEditor() {
+        showView('profile');
+        setTimeout(() => {
+          els.profileSchoolName.focus();
+          els.profileSchoolName.select();
+        }, 60);
+      }
+
+      function consumeSingleDocPass(message) {
+        if (!proPassActive) return;
+        proPassActive = false;
+        customAccent = null;
+        syncUIState();
+        showToast(message || 'Single-document K500 Pro Pass completed.');
+      }
+
+      // ---------- 7. Ranking & Score Calculations ----------
+      function computeMetrics(student) {
+        const subjects = getActiveSubjects();
+        let total = 0;
+        let tieBreaker = 0;
+        subjects.forEach((subj) => {
+          const val = Number(student.marks[subj.key]);
+          const clean = Number.isFinite(val) ? val : 0;
+          total += clean;
+          if (subj.tieBreaker) tieBreaker += clean;
+        });
+        return { ...student, total, average: subjects.length ? total / subjects.length : 0, tieBreaker };
+      }
+
+      function getRankedStudents() {
+        const enriched = getCurrentStudents().map(computeMetrics);
+        enriched.sort((a, b) => {
+          if (b.total !== a.total) return b.total - a.total;
+          if (b.tieBreaker !== a.tieBreaker) return b.tieBreaker - a.tieBreaker;
+          return `${a.firstName} ${a.surname}`.localeCompare(`${b.firstName} ${b.surname}`);
+        });
+
+        const totalCounts = {};
+        enriched.forEach((s) => { totalCounts[s.total] = (totalCounts[s.total] || 0) + 1; });
+
+        let currentRank = 0;
+        for (let i = 0; i < enriched.length; i++) {
+          enriched[i].isTiedTotal = totalCounts[enriched[i].total] > 1;
+          if (i > 0 && enriched[i].total === enriched[i - 1].total && enriched[i].tieBreaker === enriched[i - 1].tieBreaker) {
+            enriched[i].position = enriched[i - 1].position;
+          } else {
+            currentRank = i + 1;
+            enriched[i].position = currentRank;
+          }
+        }
+        return enriched;
+      }
+
+      // ---------- 8. UI Renderers ----------
+      function renderSubjectsForm() {
+        const subjects = getActiveSubjects();
+        els.subjectsContainer.innerHTML = '';
+
+        subjects.forEach((subj, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50 transition';
+          row.innerHTML = `
+            <label for="mark_${subj.key}" class="flex items-start gap-2 text-sm font-medium text-slate-800 cursor-pointer flex-1">
+              <span class="text-xs font-bold text-slate-400 w-4 mt-0.5">${idx + 1}.</span>
+              <div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span>${subj.label}</span>
+                  ${subj.tieBreaker ? '<span class="hidden sm:inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">Tie-breaker</span>' : ''}
+                </div>
+                ${subj.subtitle ? `<p class="text-[11px] text-slate-500 mt-0.5">${subj.subtitle}</p>` : ''}
+              </div>
+            </label>
+            <input
+              id="mark_${subj.key}"
+              name="${subj.key}"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              max="100"
+              step="1"
+              placeholder="0"
+              class="mark-input w-20 sm:w-24 px-3 py-2 rounded-lg border border-slate-300 bg-white text-right text-sm font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 shrink-0"
+            />
+          `;
+          els.subjectsContainer.appendChild(row);
+        });
+
+        els.tieBreakerNote.textContent = `Sorted highest to lowest. Equal totals broken by ${getTieBreakerLabel()}.`;
+
+        document.querySelectorAll('.mark-input').forEach((input) => {
+          input.addEventListener('input', () => {
+            if (input.value !== '') {
+              const num = Number(input.value);
+              if (num > 100) input.value = 100;
+              if (num < 0) input.value = 0;
+            }
+            updateLivePreview();
+          });
+        });
+
+        updateLivePreview();
+      }
+
+      function updateLivePreview() {
+        const subjects = getActiveSubjects();
+        let total = 0;
+        let tieBreaker = 0;
+        subjects.forEach((subj) => {
+          const input = document.getElementById(`mark_${subj.key}`);
+          if (!input) return;
+          const val = Math.min(100, Math.max(0, Number(input.value) || 0));
+          total += val;
+          if (subj.tieBreaker) tieBreaker += val;
+        });
+        const avg = subjects.length ? total / subjects.length : 0;
+        els.previewTotal.textContent = total;
+        els.previewAverage.textContent = avg.toFixed(1);
+        els.previewTieBreakerLabel.innerHTML = `Tie-breaker (${getTieBreakerShort()}): <strong>${tieBreaker}</strong> / ${getTieBreakerMax()}`;
+      }
+
+      function resetForm() {
+        els.gradeForm.reset();
+        els.editingStudentId.value = '';
+        els.formHeading.textContent = 'Enter Student Grades';
+        els.saveBtnText.textContent = 'Save Student';
+        updateLivePreview();
+      }
+
+      function renderResults() {
+        const subjects = getActiveSubjects();
+        const ranked = getRankedStudents();
+
+        els.drawerStudentCount.textContent = ranked.length;
+        els.statTotalStudents.textContent = ranked.length;
+        if (ranked.length === 0) {
+          els.statClassAvg.textContent = '0.0%';
+          els.statHighest.textContent = '0';
+          els.statLowest.textContent = '0';
+        } else {
+          const avgSum = ranked.reduce((sum, s) => sum + s.average, 0);
+          els.statClassAvg.textContent = (avgSum / ranked.length).toFixed(1) + '%';
+          els.statHighest.textContent = ranked[0].total;
+          els.statLowest.textContent = ranked[ranked.length - 1].total;
+        }
+
+        // Render table header
+        const subjHeaders = subjects.map((subj) => {
+          const cls = subj.tieBreaker ? 'py-3 px-2 text-center accent-text bg-teal-50/50' : 'py-3 px-2 text-center';
+          return `<th class="${cls}" title="${subj.label}">${subj.short}${subj.tieBreaker ? '*' : ''}</th>`;
+        }).join('');
+        els.resultsTableHead.innerHTML = `
+          <tr class="bg-slate-50 surface-subtle border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+            <th class="py-3 px-3 text-center w-14">Pos</th>
+            <th class="py-3 px-3 min-w-[160px]">Student Name</th>
+            ${subjHeaders}
+            <th class="py-3 px-3 text-center">Total</th>
+            <th class="py-3 px-3 text-center">Avg %</th>
+          </tr>
+        `;
+
+        const query = els.searchInput.value.trim().toLowerCase();
+        const filtered = query
+          ? ranked.filter((s) => `${s.firstName} ${s.surname}`.toLowerCase().includes(query))
+          : ranked;
+
+        els.resultsTableBody.innerHTML = '';
+        if (filtered.length === 0) {
+          els.emptyState.classList.remove('hidden');
+          return;
+        }
+        els.emptyState.classList.add('hidden');
+
+        filtered.forEach((student) => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50 transition';
+
+          let posBadge = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold bg-slate-100 text-slate-700">${student.position}</span>`;
+          if (student.position === 1) posBadge = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-extrabold bg-amber-100 text-amber-800 border border-amber-300">1</span>`;
+          else if (student.position === 2) posBadge = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-extrabold bg-slate-200 text-slate-800">2</span>`;
+          else if (student.position === 3) posBadge = `<span class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-extrabold bg-orange-100 text-orange-800 border border-orange-200">3</span>`;
+
+          const subjectCells = subjects.map((subj) => {
+            const score = student.marks[subj.key] ?? 0;
+            return `<td class="py-3 px-2 text-center ${subj.tieBreaker ? 'font-semibold' : ''}">${score}</td>`;
+          }).join('');
+
+          const tieBadge = student.isTiedTotal
+            ? `<span class="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200" title="Tied total resolved by ${getTieBreakerLabel()}: ${student.tieBreaker}">Tie: ${student.tieBreaker}</span>`
+            : '';
+
+          tr.innerHTML = `
+            <td class="py-3 px-3 text-center">${posBadge}</td>
+            <td class="py-3 px-3 font-semibold text-slate-900 whitespace-nowrap">${escapeHtml(student.firstName)} ${escapeHtml(student.surname)}${tieBadge}</td>
+            ${subjectCells}
+            <td class="py-3 px-3 text-center font-extrabold text-slate-900">${student.total}</td>
+            <td class="py-3 px-3 text-center font-bold accent-text">${student.average.toFixed(1)}%</td>
+          `;
+          els.resultsTableBody.appendChild(tr);
+        });
+      }
+
+      function renderStudentsPage() {
+        const current = getCurrentStudents();
+        const query = els.studentsSearchInput.value.trim().toLowerCase();
+        const filtered = query
+          ? current.filter((s) => `${s.firstName} ${s.surname}`.toLowerCase().includes(query))
+          : current;
+
+        els.studentsCardsGrid.innerHTML = '';
+        if (filtered.length === 0) {
+          els.studentsEmptyState.classList.remove('hidden');
+          return;
+        }
+        els.studentsEmptyState.classList.add('hidden');
+
+        filtered.forEach((student) => {
+          const metrics = computeMetrics(student);
+          const card = document.createElement('div');
+          card.className = 'bg-white surface-card rounded-2xl border border-slate-200 p-4 shadow-sm flex items-center justify-between gap-3';
+          card.innerHTML = `
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-slate-900 truncate">${escapeHtml(student.firstName)} ${escapeHtml(student.surname)}</h3>
+              <p class="text-xs text-slate-500 mt-0.5">Total: <strong>${metrics.total}/600</strong> • Avg: <strong>${metrics.average.toFixed(1)}%</strong></p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button data-edit-id="${student.id}" type="button" class="px-3.5 py-1.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer">Edit</button>
+              <button data-del-id="${student.id}" type="button" class="px-3.5 py-1.5 rounded-full border border-rose-200 bg-rose-50 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer">Delete</button>
+            </div>
+          `;
+          els.studentsCardsGrid.appendChild(card);
+        });
+
+        els.studentsCardsGrid.querySelectorAll('[data-edit-id]').forEach((btn) => {
+          btn.addEventListener('click', () => startEditStudent(btn.dataset.editId));
+        });
+        els.studentsCardsGrid.querySelectorAll('[data-del-id]').forEach((btn) => {
+          btn.addEventListener('click', () => confirmDeleteStudent(btn.dataset.delId));
+        });
+      }
+
+      // ---------- 9. CRUD Actions ----------
+      function startEditStudent(id) {
+        const student = getCurrentStudents().find((s) => s.id === id);
+        if (!student) return;
+        els.editingStudentId.value = student.id;
+        els.firstName.value = student.firstName;
+        els.surname.value = student.surname;
+        getActiveSubjects().forEach((subj) => {
+          const input = document.getElementById(`mark_${subj.key}`);
+          if (input) input.value = student.marks[subj.key] ?? 0;
+        });
+        els.formHeading.textContent = `Edit Student: ${student.firstName} ${student.surname}`;
+        els.saveBtnText.textContent = 'Update Student';
+        updateLivePreview();
+        showView('enter');
+        els.firstName.focus();
+      }
+
+      function confirmDeleteStudent(id) {
+        const current = getCurrentStudents();
+        const student = current.find((s) => s.id === id);
+        if (!student) return;
+        openModal({
+          title: 'Delete Student?',
+          message: `Remove ${student.firstName} ${student.surname} from ${meta.className}?`,
+          confirmText: 'Delete',
+          onConfirm: () => {
+            studentsByStd[meta.className] = current.filter((s) => s.id !== id);
+            saveStudents();
+            renderResults();
+            renderStudentsPage();
+            showToast(`Deleted ${student.firstName} ${student.surname}`);
+          }
+        });
+      }
+
+      // ---------- 10. Export Functions (PDF Free, Excel & Word K500 Pro) ----------
+      function getExportTitle() {
+        return `${(meta.schoolName || 'My School').trim()} — ${meta.className} • ${meta.term} • ${meta.year}`;
+      }
+
+      function getExportFilename(ext) {
+        const slug = meta.className.toLowerCase().replace(/\s+/g, '_');
+        return `ns1_grader_${slug}_${meta.year}.${ext}`;
+      }
+
+      function exportToPdf() {
+        const ranked = getRankedStudents();
+        const subjects = getActiveSubjects();
+        if (ranked.length === 0) { showToast('No student records to export yet.'); return; }
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showToast('PDF library unavailable offline. Connect once to load it.');
+          return;
+        }
+        try {
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+          const color = getDocColor();
+          const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+          doc.setFontSize(16);
+          doc.setTextColor(...rgb);
+          doc.text(getExportTitle(), 40, 44);
+          doc.setFontSize(9);
+          doc.setTextColor(100, 116, 139);
+          doc.text(`Date: ${new Date().toLocaleDateString()} | Students: ${ranked.length} | Tie-breaker: ${getTieBreakerLabel()}`, 40, 62);
+
+          const head = [['Pos', 'Student Name', ...subjects.map((s) => s.short), 'Total', 'Avg %']];
+          const body = ranked.map((s) => [
+            s.position,
+            `${s.firstName} ${s.surname}`,
+            ...subjects.map((subj) => s.marks[subj.key] ?? 0),
+            s.total,
+            `${s.average.toFixed(1)}%`
+          ]);
+
+          doc.autoTable({
+            head,
+            body,
+            startY: 76,
+            theme: 'grid',
+            headStyles: { fillColor: rgb, textColor: 255, fontSize: 9, halign: 'center' },
+            bodyStyles: { fontSize: 9, halign: 'center' },
+            columnStyles: { 1: { halign: 'left', fontStyle: 'bold', cellWidth: 160 } },
+            didDrawPage: () => {
+              if (!(proPassActive && navigator.onLine)) {
+                doc.setFontSize(9);
+                doc.setTextColor(148, 163, 184);
+                doc.text('NS1 grader', doc.internal.pageSize.getWidth() - 95, doc.internal.pageSize.getHeight() - 18);
+              }
+            }
+          });
+          doc.save(getExportFilename('pdf'));
+          if (proPassActive && navigator.onLine) {
+            consumeSingleDocPass('PDF downloaded without watermark. Pro Pass used.');
+          } else {
+            showToast('PDF downloaded!');
+          }
+        } catch (err) {
+          showToast('Could not generate PDF.');
+        }
+      }
+
+      function exportToExcel() {
+        if (!proPassActive || !navigator.onLine) { openProModal(); showToast('Feature not available yet (beta mode).'); return; }
+        const ranked = getRankedStudents();
+        const subjects = getActiveSubjects();
+        if (ranked.length === 0) { showToast('No student records to export yet.'); return; }
+        if (typeof XLSX === 'undefined') {
+          showToast('Excel library unavailable offline. Check connection.');
+          return;
+        }
+        try {
+          const headerRows = [
+            [getExportTitle()],
+            ['Generated on: ' + new Date().toLocaleDateString()],
+            [],
+            ['Position', 'Student Name', ...subjects.map((s) => s.label), 'Total (/600)', 'Average (%)']
+          ];
+          const dataRows = ranked.map((s) => [
+            s.position,
+            `${s.firstName} ${s.surname}`,
+            ...subjects.map((subj) => s.marks[subj.key] ?? 0),
+            s.total,
+            Number(s.average.toFixed(1))
+          ]);
+          const ws = XLSX.utils.aoa_to_sheet([...headerRows, ...dataRows]);
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, meta.className);
+          XLSX.writeFile(wb, getExportFilename('xlsx'));
+          consumeSingleDocPass('Excel downloaded! Single-document K500 Pro Pass complete.');
+        } catch (err) {
+          showToast('Could not generate Excel file.');
+        }
+      }
+
+      function exportToWord() {
+        if (!proPassActive || !navigator.onLine) { openProModal(); showToast('Feature not available yet (beta mode).'); return; }
+        const ranked = getRankedStudents();
+        const subjects = getActiveSubjects();
+        if (ranked.length === 0) { showToast('No student records to export yet.'); return; }
+
+        const headerCells = subjects.map((s) => `<th>${s.short}</th>`).join('');
+        const rowsHtml = ranked.map((s) => {
+          const scoreCells = subjects.map((subj) => `<td>${s.marks[subj.key] ?? 0}</td>`).join('');
+          return `<tr><td><b>${s.position}</b></td><td style="text-align:left;"><b>${escapeHtml(s.firstName)} ${escapeHtml(s.surname)}</b></td>${scoreCells}<td><b>${s.total}</b></td><td><b>${s.average.toFixed(1)}%</b></td></tr>`;
+        }).join('');
+
+        const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><style>body{font-family:Calibri,Arial,sans-serif;}h1{color:${getDocColor()};}table{width:100%;border-collapse:collapse;}th{background:${getDocColor()};color:#fff;padding:6px;border:1px solid #ccc;}td{padding:5px;border:1px solid #ccc;text-align:center;}</style></head><body><h1>${escapeHtml(getExportTitle())}</h1><table><thead><tr><th>Pos</th><th style="text-align:left;">Student Name</th>${headerCells}<th>Total</th><th>Avg %</th></tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+        const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = getExportFilename('doc');
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        consumeSingleDocPass('Word downloaded! Single-document K500 Pro Pass complete.');
+      }
+
+      // ---------- 11. Views, Drawer & Modals ----------
+      function showView(view) {
+        els.viewEnter.classList.toggle('hidden', view !== 'enter');
+        els.viewStudents.classList.toggle('hidden', view !== 'students');
+        els.viewProfile.classList.toggle('hidden', view !== 'profile');
+        if (view === 'enter') renderResults();
+        if (view === 'students') renderStudentsPage();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function openMenu() {
+        els.menuBackdrop.classList.remove('hidden');
+        els.menuDrawer.classList.remove('-translate-x-full');
+      }
+
+      function closeMenu() {
+        els.menuBackdrop.classList.add('hidden');
+        els.menuDrawer.classList.add('-translate-x-full');
+      }
+
+      function openModal({ title, message, confirmText = 'Confirm', onConfirm = null, infoOnly = false }) {
+        els.modalTitle.textContent = title;
+        els.modalMessage.textContent = message;
+        els.modalConfirmBtn.textContent = confirmText;
+        modalConfirmCallback = onConfirm;
+        els.modalCancelBtn.classList.toggle('hidden', infoOnly);
+        els.modalConfirmBtn.className = infoOnly
+          ? 'px-4 py-2 rounded-xl accent-bg text-xs sm:text-sm font-semibold cursor-pointer'
+          : 'px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs sm:text-sm font-semibold cursor-pointer';
+        els.modalOverlay.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        els.modalOverlay.classList.add('hidden');
+        modalConfirmCallback = null;
+      }
+
+      function openProModal() {
+        closeMenu();
+        els.proModalOverlay.classList.remove('hidden');
+      }
+
+      function openTutorial(step = 0) {
+        closeMenu();
+        tutorialStep = step;
+        const s = TUTORIAL_STEPS[tutorialStep];
+        els.tutorialStepBadge.textContent = `Step ${tutorialStep + 1} of ${TUTORIAL_STEPS.length}`;
+        els.tutorialTitle.textContent = s.title;
+        els.tutorialBody.textContent = s.body;
+        els.tutorialPrevBtn.disabled = tutorialStep === 0;
+        els.tutorialPrevBtn.classList.toggle('opacity-40', tutorialStep === 0);
+        els.tutorialNextBtn.textContent = tutorialStep === TUTORIAL_STEPS.length - 1 ? 'Finish' : 'Next';
+        els.tutorialModalOverlay.classList.remove('hidden');
+      }
+
+      // ---------- 12. Event Listeners ----------
+      els.openMenuBtn.addEventListener('click', openMenu);
+      els.closeMenuBtn.addEventListener('click', closeMenu);
+      els.menuBackdrop.addEventListener('click', closeMenu);
+
+      els.menuHomeBtn.addEventListener('click', () => { closeMenu(); showView('enter'); });
+      els.menuStudentsBtn.addEventListener('click', () => { closeMenu(); showView('students'); });
+      els.menuProfileBtn.addEventListener('click', () => { closeMenu(); showView('profile'); });
+      els.quickEditSchoolBtn.addEventListener('click', openSchoolProfileEditor);
+      els.backToEntryFromStudentsBtn.addEventListener('click', () => showView('enter'));
+      els.backToEntryFromProfileBtn.addEventListener('click', () => showView('enter'));
+
+      els.menuUnlockProBtn.addEventListener('click', openProModal);
+      els.menuExportPdfBtn.addEventListener('click', () => { closeMenu(); exportToPdf(); });
+      els.menuExportExcelBtn.addEventListener('click', () => { closeMenu(); exportToExcel(); });
+      els.menuExportWordBtn.addEventListener('click', () => { closeMenu(); exportToWord(); });
+      els.menuTutorialBtn.addEventListener('click', () => openTutorial(0));
+      els.menuPrivacyBtn.addEventListener('click', () => { closeMenu(); els.privacyModalOverlay.classList.remove('hidden'); });
+
+      els.classSelect.addEventListener('change', () => {
+        meta.className = els.classSelect.value;
+        saveMeta();
+        syncUIState();
+        renderSubjectsForm();
+        resetForm();
+        renderResults();
+        renderStudentsPage();
+        showToast(`Switched to ${meta.className}`);
+      });
+
+      els.gradeForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const firstName = els.firstName.value.trim();
+        const surname = els.surname.value.trim();
+        if (!firstName || !surname) {
+          showToast('Please enter both First Name and Surname.');
+          return;
+        }
+        const marks = {};
+        getActiveSubjects().forEach((subj) => {
+          const input = document.getElementById(`mark_${subj.key}`);
+          marks[subj.key] = Math.min(100, Math.max(0, Number(input ? input.value : 0) || 0));
+        });
+
+        const current = getCurrentStudents();
+        const editId = els.editingStudentId.value;
+        if (editId) {
+          const idx = current.findIndex((s) => s.id === editId);
+          if (idx !== -1) {
+            current[idx] = { ...current[idx], firstName, surname, marks };
+            saveStudents();
+            renderResults();
+            resetForm();
+            showToast(`Updated ${firstName} ${surname}`);
+            return;
+          }
+        }
+
+        current.push({ id: cryptoId(), firstName, surname, marks });
+        saveStudents();
+        renderResults();
+        resetForm();
+        showToast(`Saved ${firstName} ${surname}!`);
+      });
+
+      els.clearFormBtn.addEventListener('click', resetForm);
+      els.searchInput.addEventListener('input', renderResults);
+      els.studentsSearchInput.addEventListener('input', renderStudentsPage);
+
+      els.clearAllBtn.addEventListener('click', () => {
+        const current = getCurrentStudents();
+        if (current.length === 0) { showToast('No records to clear.'); return; }
+        openModal({
+          title: `Clear ${meta.className}?`,
+          message: `Delete all ${current.length} saved student records for ${meta.className}?`,
+          confirmText: 'Clear All',
+          onConfirm: () => {
+            studentsByStd[meta.className] = [];
+            saveStudents();
+            renderResults();
+            renderStudentsPage();
+            showToast(`Cleared ${meta.className} data.`);
+          }
+        });
+      });
+
+      // Profile Settings
+      els.profileSchoolName.addEventListener('input', () => { meta.schoolName = els.profileSchoolName.value; saveMeta(); syncUIState(); });
+      els.profileDistrictZone.addEventListener('input', () => { meta.districtZone = els.profileDistrictZone.value; saveMeta(); syncUIState(); });
+      els.profileTeacherName.addEventListener('input', () => { meta.teacherName = els.profileTeacherName.value; saveMeta(); syncUIState(); });
+      els.profileTermSelect.addEventListener('change', () => { meta.term = els.profileTermSelect.value; saveMeta(); syncUIState(); });
+      els.profileYearInput.addEventListener('input', () => { meta.year = els.profileYearInput.value; saveMeta(); syncUIState(); });
+      els.saveProfileBtn.addEventListener('click', () => {
+        meta.schoolName = (els.profileSchoolName.value || '').trim() || 'My School';
+        meta.districtZone = (els.profileDistrictZone.value || '').trim();
+        meta.teacherName = (els.profileTeacherName.value || '').trim();
+        meta.term = els.profileTermSelect.value;
+        meta.year = els.profileYearInput.value || '2026';
+        els.profileSchoolName.value = meta.schoolName;
+        saveMeta();
+        syncUIState();
+        showToast('School profile saved!');
+      });
+
+      // Theme switch and free colour palettes
+      els.themeToggleBtn.addEventListener('click', () => {
+        meta.theme = meta.theme === 'dark' ? 'light' : 'dark';
+        saveMeta();
+        applyTheme();
+      });
+      document.querySelectorAll('.palette-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          customAccent = null;
+          applyAccentColor(btn.dataset.palette);
+          showToast('Colour applied!');
+        });
+      });
+
+      els.applyCustomColorBtn.addEventListener('click', () => {
+        if (!proPassActive || !navigator.onLine) { openProModal(); showToast('Feature not available yet (beta mode).'); return; }
+        customAccent = els.customColorPicker.value;
+        syncUIState();
+        showToast('Custom color applied!');
+      });
+
+      // Modals
+      els.modalCancelBtn.addEventListener('click', closeModal);
+      els.modalConfirmBtn.addEventListener('click', () => {
+        const cb = modalConfirmCallback;
+        closeModal();
+        if (typeof cb === 'function') cb();
+      });
+      els.closeProModalBtn.addEventListener('click', () => els.proModalOverlay.classList.add('hidden'));
+      // BETA: paid features are locked and nothing sets proPassActive to true.
+      // Add real, server-verified payment before unlocking.
+
+      els.closePrivacyModalBtn.addEventListener('click', () => els.privacyModalOverlay.classList.add('hidden'));
+      els.privacyOkBtn.addEventListener('click', () => els.privacyModalOverlay.classList.add('hidden'));
+      els.closeTutorialBtn.addEventListener('click', () => { meta.seenTutorial = true; saveMeta(); els.tutorialModalOverlay.classList.add('hidden'); });
+      els.tutorialPrevBtn.addEventListener('click', () => { if (tutorialStep > 0) openTutorial(tutorialStep - 1); });
+      els.tutorialNextBtn.addEventListener('click', () => {
+        if (tutorialStep < TUTORIAL_STEPS.length - 1) openTutorial(tutorialStep + 1);
+        else { meta.seenTutorial = true; saveMeta(); els.tutorialModalOverlay.classList.add('hidden'); }
+      });
+
+      // Install as App (PWA)
+      els.installBtn.addEventListener('click', async () => {
+        closeMenu();
+        if (deferredPrompt) {
+          deferredPrompt.prompt();
+          await deferredPrompt.userChoice;
+          deferredPrompt = null;
+        } else {
+          openModal({
+            title: 'Install NS1 grader',
+            message: 'On Android Chrome: tap menu (⋮) and choose "Install app". On iPhone Safari: tap Share and choose "Add to Home Screen". On Desktop Chrome/Edge: click the install icon in the address bar.',
+            confirmText: 'Got it',
+            infoOnly: true
+          });
+        }
+      });
+
+      window.addEventListener('online', syncUIState);
+      window.addEventListener('offline', syncUIState);
+
+      // ---------- 13. Initialize Immediately on DOMContentLoaded ----------
+      loadData();
+      renderSubjectsForm();
+      renderResults();
+      renderStudentsPage();
+      if (!meta.seenTutorial) openTutorial(0);
+    });
+  </script>
+</body>
+</html>
